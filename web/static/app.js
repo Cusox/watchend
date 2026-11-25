@@ -17,7 +17,10 @@ document.addEventListener('DOMContentLoaded', initBackToTop);
 function refreshRepositories() {
     const sort = document.querySelector('.sort-select').value;
     const direction = document.querySelector('.direction-toggle').closest('form').elements.direction.value;
-    const search = document.querySelector('.repository-search input[name="q"]').value;
+    const searchForm = document.querySelector('.repository-search');
+    searchForm.elements.sort.value = sort;
+    searchForm.elements.direction.value = direction;
+    const search = searchForm.elements.q.value;
     htmx.ajax('GET', '/repositories/cards?sort=' + encodeURIComponent(sort) + '&direction=' + direction + '&q=' + encodeURIComponent(search), {
         target: '#repository-cards',
         swap: 'innerHTML'
@@ -39,40 +42,29 @@ document.addEventListener('click', function (event) {
     refreshRepositories();
 });
 
-function syncStatusRequest() {
-    htmx.ajax('GET', '/repositories/sync/status', {
-        target: '#sync-status',
-        swap: 'innerHTML'
-    });
-}
-
 document.body.addEventListener('htmx:beforeRequest', function (event) {
     const path = event.detail.pathInfo && event.detail.pathInfo.requestPath;
-    if (path === '/repositories/sync' || path === '/repositories/sync/status') {
+    if (path === '/repositories/sync') {
         document.getElementById('sync-progress').classList.add('active');
     }
 });
 
-document.body.addEventListener('htmx:afterRequest', function (event) {
-    const path = event.detail.pathInfo && event.detail.pathInfo.requestPath;
-    if (path === '/repositories/sync' && event.detail.successful) {
-        syncStatusRequest();
-    }
-});
-
-document.body.addEventListener('repositories-updated', function () {
-    htmx.ajax('GET', '/repositories/cards', {target: '#repository-cards', swap: 'innerHTML'});
-});
-
 document.body.addEventListener('htmx:afterSwap', function (event) {
-    const path = event.detail.pathInfo && event.detail.pathInfo.requestPath;
     const target = event.detail.target;
-    if (path !== '/repositories/sync/status' && !(target && (target.id === 'sync-status' || target.closest('#sync-status')))) return;
-    const running = document.querySelector('#sync-status [data-sync-running="true"]');
-    const done = document.querySelector('#sync-status [data-sync-done="true"]');
-    document.getElementById('sync-progress').classList.toggle('active', !!running);
-    if (running && path === '/repositories/sync/status') setTimeout(syncStatusRequest, 300);
-    if (done) {
-        htmx.ajax('GET', '/repositories/cards', {target: '#repository-cards', swap: 'innerHTML'});
+    if (target && (target.id === 'sync-status' || target.closest('#sync-status'))) {
+        const running = document.querySelector('#sync-status [data-sync-running="true"]');
+        document.getElementById('sync-progress').classList.toggle('active', !!running);
     }
 });
+
+function clearSyncProgressOnError(event) {
+    const path = event.detail.pathInfo && event.detail.pathInfo.requestPath;
+    if (path === '/repositories/sync' || path === '/repositories/sync/status') {
+        document.getElementById('sync-progress').classList.remove('active');
+    }
+}
+
+document.body.addEventListener('htmx:responseError', clearSyncProgressOnError);
+document.body.addEventListener('htmx:sendError', clearSyncProgressOnError);
+
+document.body.addEventListener('repositories-updated', refreshRepositories);

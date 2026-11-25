@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"time"
-
-	"github.com/cusox/watchend/internal/util"
 )
 
 type User struct {
@@ -15,21 +13,24 @@ type User struct {
 }
 
 func (s *Store) CreateUser(ctx context.Context, username, passwordHash string) (User, error) {
-	now := s.now()
+	now := time.Now().UTC()
 
-	result, err := s.db.ExecContext(ctx, `INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)`, username, passwordHash, util.Unix(now))
+	result, err := s.db.ExecContext(ctx, `INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)`, username, passwordHash, now.Unix())
 	if err != nil {
 		return User{}, err
 	}
 
 	id, err := result.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
 
 	return User{
 		ID:           id,
 		Username:     username,
 		PasswordHash: passwordHash,
 		CreatedAt:    now,
-	}, err
+	}, nil
 }
 
 func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
@@ -42,9 +43,12 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (User, erro
 		&u.PasswordHash,
 		&created,
 	)
-	u.CreatedAt = util.Timestamp(created)
+	if err != nil {
+		return User{}, notFound(err)
+	}
+	u.CreatedAt = time.Unix(created, 0).UTC()
 
-	return u, notFound(err)
+	return u, nil
 }
 
 func (s *Store) UpdatePasswordHash(ctx context.Context, userID int64, passwordHash string) error {

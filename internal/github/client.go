@@ -11,7 +11,9 @@ import (
 	"time"
 )
 
-type Repository struct {
+const starredURL = "https://api.github.com/user/starred?sort=created&direction=asc&per_page=100"
+
+type repository struct {
 	ID            int64    `json:"id"`
 	Name          string   `json:"name"`
 	FullName      string   `json:"full_name"`
@@ -32,75 +34,67 @@ type Repository struct {
 	} `json:"owner"`
 }
 
-type Star struct {
+type star struct {
 	StarredAt  time.Time  `json:"starred_at"`
-	Repository Repository `json:"repo"`
+	Repository repository `json:"repo"`
 }
 
-type Client struct {
+type client struct {
 	httpClient *http.Client
 	token      string
-	baseURL    string
 }
 
-func NewClient(client *http.Client, token string) *Client {
-	if client == nil {
-		client = http.DefaultClient
+func newClient(httpClient *http.Client, token string) *client {
+	if httpClient == nil {
+		httpClient = http.DefaultClient
 	}
-	return &Client{httpClient: client, token: token, baseURL: "https://api.github.com"}
+	return &client{httpClient: httpClient, token: token}
 }
 
-func (c *Client) Stars(ctx context.Context) ([]Star, error) {
-	var result []Star
-	err := c.StarsEach(ctx, func(page []Star, _ int) error { result = append(result, page...); return nil })
-	return result, err
-}
-
-func (c *Client) StarsEach(ctx context.Context, consume func([]Star, int) error) error {
-	path := "/user/starred?sort=created&direction=asc&per_page=100"
-	for path != "" {
-		var page []Star
-		next, total, err := c.get(ctx, path, &page)
+func (c *client) eachStarsPage(ctx context.Context, consume func([]star, int) error) error {
+	url := starredURL
+	for url != "" {
+		page, next, total, err := c.fetchStarsPage(ctx, url)
 		if err != nil {
 			return err
 		}
 		if err = consume(page, total); err != nil {
 			return err
 		}
-		path = next
+		url = next
 	}
 	return nil
 }
 
-func (c *Client) SetBaseURL(value string) { c.baseURL = strings.TrimRight(value, "/") }
-
-func (c *Client) get(ctx context.Context, path string, target any) (string, int, error) {
-	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
-		path = c.baseURL + "/" + strings.TrimLeft(path, "/")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+func (c *client) fetchStarsPage(ctx context.Context, url string) ([]star, string, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", 0, err
+		return nil, "", 0, err
 	}
 	req.Header.Set("Accept", "application/vnd.github.star+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return "", 0, err
+		return nil, "", 0, err
 	}
 	defer resp.Body.Close()
+
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return "", 0, fmt.Errorf("GitHub API %s: %s", resp.Status, strings.TrimSpace(string(body)))
+		return nil, "", 0, fmt.Errorf("GitHub API %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
-	if err = json.NewDecoder(resp.Body).Decode(target); err != nil {
-		return "", 0, err
+
+	var stars []star
+	if err = json.NewDecoder(resp.Body).Decode(&stars); err != nil {
+		return nil, "", 0, err
 	}
+
 	link := resp.Header.Get("Link")
-	return nextLink(link), linkTotal(link, len(*target.(*[]Star))), nil
+	return stars, nextLink(link), linkTotal(link, len(stars)), nil
 }
 
 func nextLink(value string) string {

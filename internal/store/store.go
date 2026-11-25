@@ -5,14 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
 
+var ErrNotFound = errors.New("not found")
+
 type Store struct {
-	db  *sql.DB
-	now func() time.Time
+	db *sql.DB
 }
 
 var pragma = []string{
@@ -41,21 +41,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		}
 	}
 
-	s := New(db)
-
-	if err = s.Migrate(ctx); err != nil {
+	s := &Store{db: db}
+	if err = s.migrate(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
 
 	return s, nil
-}
-
-func New(db *sql.DB) *Store {
-	return &Store{
-		db:  db,
-		now: time.Now,
-	}
 }
 
 func (s *Store) Close() error {
@@ -64,4 +56,11 @@ func (s *Store) Close() error {
 
 func (s *Store) Ping(ctx context.Context) error {
 	return s.db.PingContext(ctx)
+}
+
+func notFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }

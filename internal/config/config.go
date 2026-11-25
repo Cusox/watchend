@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -13,7 +12,6 @@ const (
 	defaultAddr          = ":3000"
 	defaultDatabasePath  = "/data/watchend.db"
 	defaultAdminUsername = "admin"
-	defaultAdminPassword = ""
 	defaultSyncInterval  = 6 * time.Hour
 	defaultSessionTTL    = 30 * 24 * time.Hour
 )
@@ -29,40 +27,30 @@ type Config struct {
 	GitHubToken   string
 }
 
-func Load() (Config, error) {
-	lookup := os.LookupEnv
+func envOr(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
 
+func Load() (Config, error) {
 	cfg := Config{
-		Addr:          defaultAddr,
-		DatabasePath:  defaultDatabasePath,
-		AdminUsername: defaultAdminUsername,
-		AdminPassword: defaultAdminPassword,
+		Addr:          envOr("WATCHEND_ADDR", defaultAddr),
+		DatabasePath:  envOr("WATCHEND_DATABASE_PATH", defaultDatabasePath),
+		AdminUsername: envOr("WATCHEND_ADMIN_USERNAME", defaultAdminUsername),
+		AdminPassword: strings.TrimSpace(os.Getenv("WATCHEND_ADMIN_PASSWORD")),
 		SyncInterval:  defaultSyncInterval,
 		SessionTTL:    defaultSessionTTL,
 		SecureCookies: true,
-		GitHubToken:   "",
+		GitHubToken:   strings.TrimSpace(os.Getenv("WATCHEND_GITHUB_TOKEN")),
 	}
 
-	if value, ok := lookup("WATCHEND_ADDR"); ok && strings.TrimSpace(value) != "" {
-		cfg.Addr = strings.TrimSpace(value)
-	}
-
-	if value, ok := lookup("WATCHEND_DATABASE_PATH"); ok && strings.TrimSpace(value) != "" {
-		cfg.DatabasePath = strings.TrimSpace(value)
-	}
-
-	if value, ok := lookup("WATCHEND_ADMIN_USERNAME"); ok && strings.TrimSpace(value) != "" {
-		cfg.AdminUsername = strings.TrimSpace(value)
-	}
-
-	if value, ok := lookup("WATCHEND_ADMIN_PASSWORD"); ok && strings.TrimSpace(value) != "" {
-		cfg.AdminPassword = strings.TrimSpace(value)
-	}
 	if cfg.AdminPassword == "" {
 		return Config{}, errors.New("WATCHEND_ADMIN_PASSWORD must not be empty")
 	}
 
-	if raw, ok := lookup("WATCHEND_SYNC_INTERVAL"); ok && strings.TrimSpace(raw) != "" {
+	if raw := strings.TrimSpace(os.Getenv("WATCHEND_SYNC_INTERVAL")); raw != "" {
 		interval, err := time.ParseDuration(raw)
 		if err != nil || interval <= 0 {
 			return Config{}, errors.New("WATCHEND_SYNC_INTERVAL must be a positive duration")
@@ -70,17 +58,16 @@ func Load() (Config, error) {
 		cfg.SyncInterval = interval
 	}
 
-	if value, ok := lookup("WATCHEND_SECURE_COOKIES"); ok {
-		secureCookies, err := strconv.ParseBool(value)
+	if raw, ok := os.LookupEnv("WATCHEND_SECURE_COOKIES"); ok {
+		secureCookies, err := strconv.ParseBool(raw)
 		if err != nil {
 			return Config{}, errors.New("WATCHEND_SECURE_COOKIES must be a boolean")
 		}
 		cfg.SecureCookies = secureCookies
 	}
 
-	cfg.GitHubToken, _ = lookup("WATCHEND_GITHUB_TOKEN")
 	if cfg.GitHubToken == "" {
-		return Config{}, fmt.Errorf("missing required environment variables: %s", "WATCHEND_GITHUB_TOKEN")
+		return Config{}, errors.New("WATCHEND_GITHUB_TOKEN must not be empty")
 	}
 
 	return cfg, nil

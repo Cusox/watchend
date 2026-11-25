@@ -35,130 +35,116 @@ var repositorySchema = []string{
 		id INTEGER PRIMARY KEY, 
 		owner TEXT NOT NULL, 
 		name TEXT NOT NULL, 
-		full_name TEXT NOT NULL UNIQUE,
+		full_name TEXT NOT NULL UNIQUE, 
 		description TEXT NOT NULL DEFAULT '', 
-		readme TEXT NOT NULL DEFAULT '',
+		readme TEXT NOT NULL DEFAULT '', 
 		html_url TEXT NOT NULL DEFAULT '', 
 		default_branch TEXT NOT NULL DEFAULT '', 
 		stars INTEGER NOT NULL DEFAULT 0, 
 		archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)), 
-		topics TEXT NOT NULL DEFAULT '',
-		note TEXT NOT NULL DEFAULT '',
+		topics TEXT NOT NULL DEFAULT '', 
+		note TEXT NOT NULL DEFAULT '', 
 		created_at INTEGER NOT NULL, 
-		updated_at INTEGER NOT NULL,
-		starred_at INTEGER NOT NULL,
-		language TEXT NOT NULL DEFAULT '',
-		license TEXT NOT NULL DEFAULT '',
-		categories TEXT NOT NULL DEFAULT '',
+		updated_at INTEGER NOT NULL, 
+		starred_at INTEGER NOT NULL, 
+		language TEXT NOT NULL DEFAULT '', 
+		license TEXT NOT NULL DEFAULT '', 
+		categories TEXT NOT NULL DEFAULT '', 
 		tags TEXT NOT NULL DEFAULT ''
 	) STRICT`,
 	`CREATE VIRTUAL TABLE repositories_fts USING fts5(
-		full_name,
+		full_name, 
 		description, 
 		readme, 
 		topics, 
 		note, 
 		content='repositories', 
-		content_rowid='id',
+		content_rowid='id', 
 		tokenize='trigram'
 	)`,
 	`CREATE TRIGGER repositories_fts_insert AFTER INSERT ON repositories 
 	BEGIN 
 		INSERT INTO repositories_fts(
-			rowid,
-			full_name,
-			description,
-			readme,
-			topics,
+			rowid, 
+			full_name, 
+			description, 
+			readme, 
+			topics, 
 			note
 		) VALUES(
-			new.id,
-			new.full_name,
-			new.description,
-			new.readme,
-			new.topics,
+			new.id, 
+			new.full_name, 
+			new.description, 
+			new.readme, 
+			new.topics, 
 			new.note
-		);
+		); 
 	END`,
 	`CREATE TRIGGER repositories_fts_delete AFTER DELETE ON repositories 
 	BEGIN 
 		INSERT INTO repositories_fts(
-			repositories_fts,
-			rowid,
-			full_name,
-			description,
-			readme,
-			topics,
+			repositories_fts, 
+			rowid, 
+			full_name, 
+			description, 
+			readme, 
+			topics, 
 			note
 		) VALUES(
-			'delete',
-			old.id,
-			old.full_name,
-			old.description,
-			old.readme,
-			old.topics,
+			'delete', 
+			old.id, 
+			old.full_name, 
+			old.description, 
+			old.readme, 
+			old.topics, 
 			old.note
 		); 
 	END`,
 	`CREATE TRIGGER repositories_fts_update AFTER UPDATE OF 
-		full_name,
-		description,
-		readme,
-		topics,
-		note
+		full_name, 
+		description, 
+		readme, 
+		topics, 
+		note 
 		ON repositories 
 	BEGIN 
 		INSERT INTO repositories_fts(
-			repositories_fts,
-			rowid,
-			full_name,
-			description,
-			readme,
-			topics,
+			repositories_fts, 
+			rowid, 
+			full_name, 
+			description, 
+			readme, 
+			topics, 
 			note
 		) VALUES(
-			'delete',
-			old.id,
-			old.full_name,
-			old.description,
-			old.readme,
-			old.topics,
+			'delete', 
+			old.id, 
+			old.full_name, 
+			old.description, 
+			old.readme, 
+			old.topics, 
 			old.note
 		); 
 		INSERT INTO repositories_fts(
-			rowid,
-			full_name,
-			description,
-			readme,
-			topics,
+			rowid, 
+			full_name, 
+			description, 
+			readme, 
+			topics, 
 			note
 		) VALUES(
-			new.id,
-			new.full_name,
-			new.description,
-			new.readme,
-			new.topics,
+			new.id, 
+			new.full_name, 
+			new.description, 
+			new.readme, 
+			new.topics, 
 			new.note
 		); 
 	END`,
 }
 
-func (s *Store) Migrate(ctx context.Context) error {
-	conn, err := s.db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
-		return err
-	}
-	var foreignKeys int
-	if err = conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil || foreignKeys != 1 {
-		return fmt.Errorf("enable foreign keys: %w", err)
-	}
-
-	tx, err := conn.BeginTx(ctx, nil)
+func (s *Store) migrate(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -169,8 +155,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 
 	var version int
-	err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version),0) FROM schema_migrations").Scan(&version)
-	if err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version),0) FROM schema_migrations").Scan(&version); err != nil {
 		return err
 	}
 
@@ -179,9 +164,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 
 	if version == 0 {
-		for _, statement := range append(userSchema, repositorySchema...) {
-			if _, err = tx.ExecContext(ctx, statement); err != nil {
-				return fmt.Errorf("migrate schema: %w", err)
+		for _, statements := range [][]string{userSchema, repositorySchema} {
+			for _, statement := range statements {
+				if _, err = tx.ExecContext(ctx, statement); err != nil {
+					return fmt.Errorf("migrate schema: %w", err)
+				}
 			}
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES (3, unixepoch())"); err != nil {

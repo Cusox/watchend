@@ -14,7 +14,6 @@
                 <p class="error">{{.Error}}</p>
             {{end}}
             <form method="post" action="/login">
-                <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
                 <label>
                     Username
                     <input name="username" autocomplete="username" required maxlength="128">

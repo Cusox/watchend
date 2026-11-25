@@ -1,6 +1,6 @@
 {{define "repository-cards"}}
-{{template "repository-card" .}}
-{{if .RepositoryHasMore}}
-<div class="load-more" hx-get="/repositories/more?offset={{.RepositoryOffset}}&sort={{.Query}}&direction={{.Direction}}&q={{.Search}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML"></div>
+{{range .Repositories}}{{template "repository-card" .}}{{end}}
+{{if .HasMore}}
+<div class="load-more" hx-get="/repositories/more?offset={{.Offset}}&sort={{.Sort}}&direction={{.Direction}}&q={{urlquery .Search}}" hx-trigger="revealed" hx-target="this" hx-swap="outerHTML"></div>
 {{end}}
 {{end}}

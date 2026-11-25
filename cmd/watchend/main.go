@@ -2,29 +2,23 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"log/slog"
-
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/cusox/watchend/internal/auth"
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/cusox/watchend/internal/config"
 	"github.com/cusox/watchend/internal/github"
-	watchhttp "github.com/cusox/watchend/internal/http"
 	"github.com/cusox/watchend/internal/store"
+	"github.com/cusox/watchend/internal/web"
 )
-
-type readiness struct {
-	db *store.Store
-}
-
-func (r readiness) Ready(ctx context.Context) error {
-	return r.db.Ping(ctx)
-}
 
 func main() {
 	if err := run(); err != nil {
@@ -52,20 +46,12 @@ func run() error {
 		return err
 	}
 
-	secret, err := auth.LoadOrCreateSessionSecret(cfg.DatabasePath)
-	if err != nil {
-		return err
-	}
-
 	syncer := github.New(cfg.GitHubToken, db)
-	handler, err := watchhttp.New(watchhttp.Options{
+	handler, err := web.New(web.Options{
 		Store:         db,
-		SessionSecret: string(secret),
+		Syncer:        syncer,
 		SessionTTL:    cfg.SessionTTL,
 		SecureCookies: cfg.SecureCookies,
-		Logger:        slog.Default(),
-		Readiness:     readiness{db},
-		Syncer:        syncer,
 	})
 	if err != nil {
 		return err
@@ -110,21 +96,49 @@ func run() error {
 		}
 	}()
 
+	shutdownDone := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
-
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-
-		_ = server.Shutdown(shutdownCtx)
+		shutdownDone <- server.Shutdown(shutdownCtx)
 	}()
 
 	slog.Info("watchend listening", "address", cfg.Addr)
 
 	err = server.ListenAndServe()
 	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+		return <-shutdownDone
+	}
+	return err
+}
+
+func ensureAdmin(ctx context.Context, db *store.Store, username, password string) error {
+	u, err := db.UserByUsername(ctx, username)
+	if err == nil {
+		if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) == nil {
+			return nil
+		}
+		legacy := sha256.Sum256([]byte(password))
+		if subtle.ConstantTimeCompare([]byte(u.PasswordHash), legacy[:]) != 1 {
+			return errors.New("admin user exists with an invalid password")
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		return db.UpdatePasswordHash(ctx, u.ID, string(hash))
 	}
 
+	if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	_, err = db.CreateUser(ctx, username, string(hash))
 	return err
 }
