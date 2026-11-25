@@ -25,6 +25,7 @@ type Config struct {
 	SessionTTL    time.Duration
 	SecureCookies bool
 	GitHubToken   string
+	RSSToken      string
 }
 
 func envOr(key, fallback string) string {
@@ -44,6 +45,7 @@ func Load() (Config, error) {
 		SessionTTL:    defaultSessionTTL,
 		SecureCookies: true,
 		GitHubToken:   strings.TrimSpace(os.Getenv("WATCHEND_GITHUB_TOKEN")),
+		RSSToken:      strings.TrimSpace(os.Getenv("WATCHEND_RSS_TOKEN")),
 	}
 
 	if cfg.AdminPassword == "" {

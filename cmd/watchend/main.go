@@ -52,6 +52,7 @@ func run() error {
 		Syncer:        syncer,
 		SessionTTL:    cfg.SessionTTL,
 		SecureCookies: cfg.SecureCookies,
+		RSSToken:      cfg.RSSToken,
 	})
 	if err != nil {
 		return err

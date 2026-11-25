@@ -23,6 +23,7 @@ type Options struct {
 	Syncer        *github.Syncer
 	SessionTTL    time.Duration
 	SecureCookies bool
+	RSSToken      string
 	Logger        *slog.Logger
 }
 
@@ -31,6 +32,7 @@ type Server struct {
 	syncer    *github.Syncer
 	ttl       time.Duration
 	secure    bool
+	rssToken  string
 	logger    *slog.Logger
 	templates *template.Template
 }
@@ -38,6 +40,7 @@ type Server struct {
 type pageData struct {
 	Title        string
 	Error        string
+	RSSURL       string
 	Sort         string
 	Direction    string
 	Search       string
@@ -74,6 +77,7 @@ func New(opts Options) (http.Handler, error) {
 		syncer:    opts.Syncer,
 		ttl:       opts.SessionTTL,
 		secure:    opts.SecureCookies,
+		rssToken:  opts.RSSToken,
 		logger:    opts.Logger,
 		templates: t,
 	}
@@ -82,6 +86,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.Handle("GET /static/", s.static())
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
+	mux.HandleFunc("GET /rss.xml", s.rssFeed)
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.login)
 	mux.Handle("POST /logout", s.auth(s.logout))

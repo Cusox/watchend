@@ -1,9 +1,14 @@
 package store
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -76,6 +81,78 @@ func (s *Store) RandomRepository(ctx context.Context, search string) (Repository
 func (s *Store) RepositoryByID(ctx context.Context, id int64) (Repository, error) {
 	repo, err := scanRepository(s.db.QueryRowContext(ctx, repoSelect+` WHERE id=?`, id).Scan)
 	return repo, notFound(err)
+}
+
+func (s *Store) DailyRandomRepositories(ctx context.Context, date string, limit int) ([]Repository, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM repositories`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	type scoredID struct {
+		id   int64
+		hash [32]byte
+	}
+	var scored []scoredID
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		scored = append(scored, scoredID{
+			id:   id,
+			hash: sha256.Sum256([]byte(date + ":" + strconv.FormatInt(id, 10))),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(scored) == 0 {
+		return nil, nil
+	}
+
+	slices.SortFunc(scored, func(a, b scoredID) int {
+		if c := bytes.Compare(a.hash[:], b.hash[:]); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+	scored = scored[:min(limit, len(scored))]
+
+	placeholders := strings.TrimRight(strings.Repeat("?,", len(scored)), ",")
+	args := make([]any, len(scored))
+	for i, sID := range scored {
+		args[i] = sID.id
+	}
+
+	repoRows, err := s.db.QueryContext(ctx, repoSelect+` WHERE id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer repoRows.Close()
+
+	repos, err := scanRepositories(repoRows)
+	if err != nil {
+		return nil, err
+	}
+
+	byID := make(map[int64]Repository, len(repos))
+	for _, r := range repos {
+		byID[r.ID] = r
+	}
+
+	result := make([]Repository, 0, len(scored))
+	for _, sID := range scored {
+		if r, ok := byID[sID.id]; ok {
+			result = append(result, r)
+		}
+	}
+	return result, nil
 }
 
 func (s *Store) ListRepositories(ctx context.Context, limit, offset int, sort, direction, search string) ([]Repository, bool, error) {

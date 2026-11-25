@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +19,10 @@ import (
 )
 
 func newTestServer(t *testing.T) (http.Handler, *store.Store) {
+	return newTestServerWithRSS(t, "")
+}
+
+func newTestServerWithRSS(t *testing.T, rssToken string) (http.Handler, *store.Store) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -59,6 +64,7 @@ func newTestServer(t *testing.T) (http.Handler, *store.Store) {
 		Store:      db,
 		Syncer:     github.New("test-token", db),
 		SessionTTL: time.Hour,
+		RSSToken:   rssToken,
 	})
 	if err != nil {
 		t.Fatalf("create web handler: %v", err)
@@ -208,5 +214,98 @@ func TestAuthenticatedRepositoryRoutes(t *testing.T) {
 	afterLogout := doRequest(h, http.MethodGet, "/", nil, cookies, nil)
 	if afterLogout.Code != http.StatusSeeOther || afterLogout.Header().Get("Location") != "/login" {
 		t.Fatalf("GET / after logout = %d, want 303", afterLogout.Code)
+	}
+}
+
+func TestRSSFeed(t *testing.T) {
+	type rssDoc struct {
+		Version string `xml:"version,attr"`
+		Channel struct {
+			Title string `xml:"title"`
+			Items []struct {
+				Title string `xml:"title"`
+				GUID  struct {
+					IsPermaLink bool   `xml:"isPermaLink,attr"`
+					Value       string `xml:",chardata"`
+				} `xml:"guid"`
+				Description string `xml:"description"`
+			} `xml:"item"`
+		} `xml:"channel"`
+	}
+
+	login := func(h http.Handler) []*http.Cookie {
+		t.Helper()
+		rec := doRequest(h, http.MethodPost, "/login", url.Values{"username": {"admin"}, "password": {"secret"}}, nil, map[string]string{
+			"Sec-Fetch-Site": "same-origin",
+		})
+		return rec.Result().Cookies()
+	}
+
+	hDisabled, _ := newTestServerWithRSS(t, "")
+	if rec := doRequest(hDisabled, http.MethodGet, "/rss.xml", nil, nil, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("disabled GET /rss.xml = %d, want 404", rec.Code)
+	}
+	if rec := doRequest(hDisabled, http.MethodGet, "/repositories", nil, login(hDisabled), nil); strings.Contains(rec.Body.String(), "/rss.xml") {
+		t.Fatal("disabled RSS should not render /rss.xml link in nav")
+	}
+
+	h, db := newTestServerWithRSS(t, "rss-secret")
+	for _, target := range []string{"/rss.xml", "/rss.xml?token=wrong"} {
+		if rec := doRequest(h, http.MethodGet, target, nil, nil, nil); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("GET %s = %d, want 401", target, rec.Code)
+		}
+	}
+
+	if err := db.UpdateRepositoryDetails(context.Background(), 42, "useful tool", []string{"cli"}, []string{"stars"}); err != nil {
+		t.Fatalf("update repo details: %v", err)
+	}
+
+	rec1 := doRequest(h, http.MethodGet, "/rss.xml?token=rss-secret", nil, nil, nil)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("GET /rss.xml = %d, want 200", rec1.Code)
+	}
+	if ct := rec1.Header().Get("Content-Type"); ct != "application/rss+xml; charset=utf-8" {
+		t.Fatalf("Content-Type = %q, want application/rss+xml; charset=utf-8", ct)
+	}
+
+	var doc rssDoc
+	if err := xml.Unmarshal(rec1.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("unmarshal RSS XML: %v", err)
+	}
+	if doc.Version != "2.0" || len(doc.Channel.Items) != 1 {
+		t.Fatalf("unexpected RSS doc: version=%q items=%d", doc.Version, len(doc.Channel.Items))
+	}
+	item := doc.Channel.Items[0]
+	if item.GUID.IsPermaLink || !strings.HasPrefix(item.GUID.Value, "watchend-daily-") {
+		t.Fatalf("unexpected GUID: %+v", item.GUID)
+	}
+	for _, want := range []string{"https://github.com/cusox/watchend", "cusox/watchend", "1.2K", "Go", "useful tool", "cli", "#stars"} {
+		if !strings.Contains(item.Description, want) {
+			t.Fatalf("RSS description missing %q in %q", want, item.Description)
+		}
+	}
+
+	rec2 := doRequest(h, http.MethodGet, "/rss.xml?token=rss-secret", nil, nil, nil)
+	if rec2.Body.String() != rec1.Body.String() {
+		t.Fatal("consecutive same-day RSS responses differed")
+	}
+
+	if rec := doRequest(h, http.MethodGet, "/repositories", nil, login(h), nil); !strings.Contains(rec.Body.String(), "/rss.xml?token=rss-secret") {
+		t.Fatal("enabled RSS should render /rss.xml?token=rss-secret link in nav")
+	}
+
+	if err := db.DeleteRepositoriesExcept(context.Background(), nil); err != nil {
+		t.Fatalf("clear repos: %v", err)
+	}
+	recEmpty := doRequest(h, http.MethodGet, "/rss.xml?token=rss-secret", nil, nil, nil)
+	if recEmpty.Code != http.StatusOK {
+		t.Fatalf("empty DB GET /rss.xml = %d, want 200", recEmpty.Code)
+	}
+	var emptyDoc rssDoc
+	if err := xml.Unmarshal(recEmpty.Body.Bytes(), &emptyDoc); err != nil {
+		t.Fatalf("unmarshal empty RSS XML: %v", err)
+	}
+	if len(emptyDoc.Channel.Items) != 0 {
+		t.Fatalf("empty DB RSS items = %d, want 0", len(emptyDoc.Channel.Items))
 	}
 }

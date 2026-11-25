@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -54,6 +55,9 @@ func (s *Server) repositories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Title = "Repositories"
+	if s.rssToken != "" {
+		data.RSSURL = "/rss.xml?token=" + url.QueryEscape(s.rssToken)
+	}
 	s.render(w, http.StatusOK, "repositories", data)
 }
 
