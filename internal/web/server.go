@@ -1,9 +1,12 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -72,7 +75,18 @@ func New(opts Options) (http.Handler, error) {
 		opts.Logger = slog.Default()
 	}
 
-	t, err := template.New("").Funcs(template.FuncMap{"stars": formatStars}).ParseFS(
+	assets := assetVersionMap()
+	funcs := template.FuncMap{
+		"stars": formatStars,
+		"asset": func(path string) string {
+			if versioned, ok := assets[path]; ok {
+				return versioned
+			}
+			return path
+		},
+	}
+
+	t, err := template.New("").Funcs(funcs).ParseFS(
 		webassets.Templates,
 		"templates/*.html",
 		"templates/pages/*.html",
@@ -202,4 +216,18 @@ func formatStars(value int) string {
 	}
 	formatted := strconv.FormatFloat(float64(value)/1000, 'f', 1, 64)
 	return strings.TrimSuffix(formatted, ".0") + "K"
+}
+
+func assetVersionMap() map[string]string {
+	paths := []string{"static/app.css", "static/app.js", "static/htmx.min.js"}
+	out := make(map[string]string, len(paths))
+	for _, p := range paths {
+		data, err := fs.ReadFile(webassets.Static, p)
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(data)
+		out["/"+p] = "/" + p + "?v=" + hex.EncodeToString(sum[:4])
+	}
+	return out
 }

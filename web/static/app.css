@@ -345,6 +345,7 @@ header button:hover {
 .cards article {
     display: flex;
     flex-direction: column;
+    min-width: 0;
     min-height: 210px;
     padding: 1.35rem;
     border: 1px solid var(--line);
@@ -364,6 +365,11 @@ header button:hover {
     overflow-wrap: anywhere;
 }
 
+.cards h2 a {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
 .cards p {
     min-height: 2.8em;
     margin-bottom: 1.4rem;
@@ -374,9 +380,11 @@ header button:hover {
 
 .repository-content {
     flex: 1;
+    min-width: 0;
 }
 
 .repository-footer {
+    min-width: 0;
     margin-top: auto;
 }
 
@@ -653,19 +661,40 @@ textarea:focus {
     display: flex;
     align-items: center;
     gap: .55rem;
-    margin-bottom: 2rem;
+    margin-bottom: 2.25rem;
 }
 
-.watch-form select,
 .watch-form input,
 .watch-form button {
     height: 42px;
-    padding: 0 .8rem;
+    padding: 0 .85rem;
     font-size: .92rem;
 }
 
-.watch-form select {
-    flex: 0 0 130px;
+.select-wrap {
+    position: relative;
+    flex: 0 0 136px;
+}
+
+.select-wrap select {
+    width: 100%;
+    height: 42px;
+    padding: 0 2.2rem 0 .85rem;
+    font-size: .92rem;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+}
+
+.select-chevron {
+    position: absolute;
+    top: 50%;
+    right: .75rem;
+    width: 14px;
+    height: 14px;
+    transform: translateY(-50%);
+    fill: var(--muted);
+    pointer-events: none;
 }
 
 .watch-target-input {
@@ -675,6 +704,7 @@ textarea:focus {
 
 .watch-name-input {
     flex: 0 1 190px;
+    min-width: 0;
 }
 
 .watch-add {
@@ -698,8 +728,16 @@ textarea:focus {
 .watch-cards .watch-target {
     min-height: 0;
     margin-bottom: 1rem;
-    font-size: .84rem;
+    font-size: .88rem;
     overflow-wrap: anywhere;
+    word-break: break-all;
+}
+
+.watch-cards .repository-meta > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .watch-cards .meta-icon {
@@ -711,6 +749,8 @@ textarea:focus {
     border-left-color: #8a1c1c;
     color: #8a1c1c !important;
     font-size: .82rem !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .watch-remove-form {
@@ -725,7 +765,9 @@ textarea:focus {
 }
 
 .watch-section {
-    margin-top: 3rem;
+    margin-top: 3.5rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
 }
 
 .section-heading {
@@ -733,18 +775,26 @@ textarea:focus {
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
-    padding-bottom: .75rem;
+    padding-bottom: .9rem;
     margin-bottom: .25rem;
     border-bottom: 1px solid var(--line);
 }
 
 .section-heading h2 {
     margin-bottom: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -.035em;
+    line-height: 1.2;
+}
+
+.section-heading .subtitle {
+    font-size: .92rem;
 }
 
 .watch-section > .notice {
-    padding-top: 1rem;
-    font-size: .9rem;
+    padding-top: 1.1rem;
+    font-size: .95rem;
 }
 
 .watch-updates {
@@ -752,7 +802,7 @@ textarea:focus {
 }
 
 .watch-update {
-    padding: 1.05rem 0;
+    padding: 1.25rem 0;
     border-bottom: 1px solid var(--line);
 }
 
@@ -760,22 +810,25 @@ textarea:focus {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: .5rem;
-    font-size: .94rem;
+    gap: .6rem;
+    font-size: 1.02rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
 .watch-badge {
-    padding: .12rem .45rem;
+    padding: .16rem .5rem;
     border: 1px solid var(--line);
     border-radius: 5px;
     color: var(--muted);
-    font-size: .74rem;
+    font-size: .78rem;
 }
 
 .watch-date {
     margin-left: auto;
     color: var(--muted);
-    font-size: .78rem;
+    font-size: .86rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .watch-details {
@@ -787,7 +840,7 @@ textarea:focus {
     align-items: center;
     gap: .35rem;
     color: var(--muted);
-    font-size: .82rem;
+    font-size: .88rem;
     cursor: pointer;
     list-style: none;
 }
@@ -798,7 +851,7 @@ textarea:focus {
 
 .watch-details summary::before {
     content: "▸";
-    font-size: .72rem;
+    font-size: .76rem;
 }
 
 .watch-details[open] summary::before {
@@ -810,14 +863,14 @@ textarea:focus {
 }
 
 .watch-changelog {
-    margin: .65rem 0 0;
-    padding: .8rem .95rem;
+    margin: .7rem 0 0;
+    padding: .9rem 1.05rem;
     border-left: 2px solid var(--ink);
     background: var(--soft);
     color: var(--ink);
     font-family: inherit;
-    font-size: .85rem;
-    line-height: 1.55;
+    font-size: .9rem;
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
@@ -828,7 +881,7 @@ textarea:focus {
         align-items: stretch;
     }
 
-    .watch-form select,
+    .select-wrap,
     .watch-name-input {
         flex: none;
         width: 100%;

@@ -15,11 +15,14 @@
         <p class="error">{{.Error}}</p>
     {{end}}
     <form class="watch-form" method="post" action="/watches">
-        <select class="watch-kind" name="kind" aria-label="Source type">
-            <option value="github">GitHub</option>
-            <option value="docker">Docker</option>
-            <option value="feed">Git Feed</option>
-        </select>
+        <div class="select-wrap">
+            <select class="watch-kind" name="kind" aria-label="Source type">
+                <option value="github">GitHub</option>
+                <option value="docker">Docker</option>
+                <option value="feed">Git Feed</option>
+            </select>
+            <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.22 6.22a.75.75 0 0 1 1.06 0L8 8.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.28a.75.75 0 0 1 0-1.06Z"/></svg>
+        </div>
         <input class="watch-target-input" name="target" required placeholder="owner/repo" aria-label="Target" maxlength="500">
         <input class="watch-name-input" name="name" placeholder="Name (optional)" aria-label="Display name" maxlength="128">
         <button type="submit" class="watch-add">Add</button>
