@@ -90,8 +90,13 @@ nav {
     font-size: .9rem;
 }
 
-nav a:hover {
+nav a:hover,
+nav a.active {
     color: var(--ink);
+}
+
+nav a.active {
+    font-weight: 500;
 }
 
 header form {
@@ -501,6 +506,12 @@ textarea {
     background: var(--white);
 }
 
+.button-secondary:hover {
+    border-color: var(--ink);
+    color: var(--white);
+    background: var(--ink);
+}
+
 #sync-status {
     min-height: 1.5rem;
     margin: -1rem 0 1.25rem;
@@ -530,7 +541,10 @@ input {
     outline: none;
 }
 
-input:focus {
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
     border-color: var(--ink);
     box-shadow: 0 0 0 3px #f0f0f0;
 }
@@ -636,62 +650,118 @@ input:focus {
 }
 
 .watch-form {
-    display: grid;
-    grid-template-columns: 180px 1fr 220px auto;
-    align-items: end;
-    gap: .85rem;
-    margin-bottom: 2.5rem;
-}
-
-.watch-section {
-    margin-bottom: 2.5rem;
-}
-
-.watch-section h2 {
-    margin-bottom: 1rem;
-}
-
-.watch-list,
-.watch-updates {
-    display: grid;
-    gap: .85rem;
-}
-
-.watch-item,
-.watch-update {
-    padding: 1rem 1.2rem;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--white);
-}
-
-.watch-item {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    gap: .55rem;
+    margin-bottom: 2rem;
 }
 
-.watch-item-info {
+.watch-form select,
+.watch-form input,
+.watch-form button {
+    height: 42px;
+    padding: 0 .8rem;
+    font-size: .92rem;
+}
+
+.watch-form select {
+    flex: 0 0 130px;
+}
+
+.watch-target-input {
+    flex: 1;
     min-width: 0;
 }
 
-.watch-item-title,
+.watch-name-input {
+    flex: 0 1 190px;
+}
+
+.watch-add {
+    flex: 0 0 auto;
+    padding: 0 1.05rem !important;
+    border-color: var(--line);
+    color: var(--ink);
+    background: var(--white);
+}
+
+.watch-add:hover {
+    border-color: var(--ink);
+    color: var(--white);
+    background: var(--ink);
+}
+
+.watch-cards article {
+    min-height: 185px;
+}
+
+.watch-cards .watch-target {
+    min-height: 0;
+    margin-bottom: 1rem;
+    font-size: .84rem;
+    overflow-wrap: anywhere;
+}
+
+.watch-cards .meta-icon {
+    fill: currentColor;
+    stroke: none;
+}
+
+.watch-error-note {
+    border-left-color: #8a1c1c;
+    color: #8a1c1c !important;
+    font-size: .82rem !important;
+}
+
+.watch-remove-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.watch-remove:hover {
+    border-color: #8a1c1c;
+    color: var(--white);
+    background: #8a1c1c;
+}
+
+.watch-section {
+    margin-top: 3rem;
+}
+
+.section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: .75rem;
+    margin-bottom: .25rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.section-heading h2 {
+    margin-bottom: 0;
+}
+
+.watch-section > .notice {
+    padding-top: 1rem;
+    font-size: .9rem;
+}
+
+.watch-updates {
+    display: block;
+}
+
+.watch-update {
+    padding: 1.05rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
 .watch-update-header {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: .5rem;
-}
-
-.watch-item-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .35rem 1rem;
-    margin-top: .35rem;
-    color: var(--muted);
-    font-size: .82rem;
-    overflow-wrap: anywhere;
+    font-size: .94rem;
 }
 
 .watch-badge {
@@ -708,39 +778,63 @@ input:focus {
     font-size: .78rem;
 }
 
-.watch-error {
-    margin: .45rem 0 0;
-}
-
 .watch-details {
-    margin-top: .65rem;
+    margin-top: .55rem;
 }
 
 .watch-details summary {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
     color: var(--muted);
-    font-size: .84rem;
+    font-size: .82rem;
     cursor: pointer;
+    list-style: none;
+}
+
+.watch-details summary::-webkit-details-marker {
+    display: none;
+}
+
+.watch-details summary::before {
+    content: "▸";
+    font-size: .72rem;
+}
+
+.watch-details[open] summary::before {
+    content: "▾";
+}
+
+.watch-details summary:hover {
+    color: var(--ink);
 }
 
 .watch-changelog {
-    margin: .6rem 0 0;
-    padding: .75rem;
+    margin: .65rem 0 0;
+    padding: .8rem .95rem;
     border-left: 2px solid var(--ink);
     background: var(--soft);
+    color: var(--ink);
     font-family: inherit;
-    font-size: .84rem;
-    line-height: 1.5;
+    font-size: .85rem;
+    line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
     .watch-form {
-        grid-template-columns: 1fr;
+        flex-direction: column;
+        align-items: stretch;
     }
 
-    .watch-item {
-        align-items: flex-start;
-        flex-direction: column;
+    .watch-form select,
+    .watch-name-input {
+        flex: none;
+        width: 100%;
+    }
+
+    .section-heading {
+        flex-wrap: wrap;
     }
 }

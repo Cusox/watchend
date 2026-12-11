@@ -27,8 +27,18 @@ function refreshRepositories() {
     });
 }
 
+const watchPlaceholders = {
+    github: 'owner/repo',
+    docker: 'nginx:alpine or ghcr.io/owner/repo',
+    feed: 'https://git.example.com/owner/repo/releases.atom'
+};
+
 document.addEventListener('change', function (event) {
     if (event.target.matches('.sort-select')) refreshRepositories();
+    if (event.target.matches('.watch-kind')) {
+        const input = event.target.form && event.target.form.querySelector('.watch-target-input');
+        if (input) input.placeholder = watchPlaceholders[event.target.value] || '';
+    }
 });
 
 document.addEventListener('click', function (event) {

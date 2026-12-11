@@ -13,8 +13,8 @@
         <header>
             <a class="brand" href="/">watchend<span>.</span></a>
             <nav>
-                <a href="/">Repositories</a>
-                <a href="/watches">Watches</a>
+                <a href="/"{{if eq .Title "Repositories"}} class="active"{{end}}>Repositories</a>
+                <a href="/watches"{{if eq .Title "Watches"}} class="active"{{end}}>Watches</a>
                 {{with .RSSURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">RSS</a>{{end}}
             </nav>
             <form method="post" action="/logout">
