@@ -12,7 +12,10 @@ import (
 	"github.com/cusox/watchend/internal/store"
 )
 
-const rssDailyLimit = 10
+const (
+	rssDailyLimit  = 10
+	rssHistoryDays = 15
+)
 
 type rssFeed struct {
 	XMLName xml.Name   `xml:"rss"`
@@ -54,14 +57,20 @@ func (s *Server) rssFeed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now()
-	date := now.Format("2006-01-02")
-	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	pubDate := dayStart.Format(time.RFC1123Z)
+	loc := now.Location()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	startDate := todayStart.AddDate(0, 0, -rssHistoryDays).Format("2006-01-02")
+	endDate := todayStart.AddDate(0, 0, -1).Format("2006-01-02")
 
-	repos, err := s.store.DailyRandomRepositories(r.Context(), date, rssDailyLimit)
+	updates, err := s.store.ListWatchUpdatesByDateRange(r.Context(), startDate, endDate)
 	if err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
+	}
+
+	updatesByDate := make(map[string][]store.WatchUpdate)
+	for _, u := range updates {
+		updatesByDate[u.DigestDate] = append(updatesByDate[u.DigestDate], u)
 	}
 
 	homeURL := requestBaseURL(r) + "/"
@@ -70,22 +79,41 @@ func (s *Server) rssFeed(w http.ResponseWriter, r *http.Request) {
 		Channel: rssChannel{
 			Title:         "watchend",
 			Link:          homeURL,
-			Description:   "Daily random GitHub starred repositories",
-			LastBuildDate: pubDate,
+			Description:   "Daily tracked project updates and random GitHub starred repositories",
+			LastBuildDate: todayStart.Format(time.RFC1123Z),
 		},
 	}
 
-	if len(repos) > 0 {
-		feed.Channel.Items = []rssItem{{
-			Title: fmt.Sprintf("watchend Daily Stars (%s)", date),
+	for i := 1; i <= rssHistoryDays; i++ {
+		day := todayStart.AddDate(0, 0, -i)
+		date := day.Format("2006-01-02")
+		dayUpdates := updatesByDate[date]
+
+		repos, err := s.store.DailyRandomRepositories(r.Context(), date, rssDailyLimit)
+		if err != nil {
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		if len(dayUpdates) == 0 && len(repos) == 0 {
+			continue
+		}
+
+		title := fmt.Sprintf("watchend Daily Stars (%s)", date)
+		if len(dayUpdates) > 0 {
+			title = fmt.Sprintf("watchend Daily Digest (%s) · %d updates", date, len(dayUpdates))
+		}
+
+		publishTime := day.AddDate(0, 0, 1)
+		feed.Channel.Items = append(feed.Channel.Items, rssItem{
+			Title: title,
 			Link:  homeURL,
 			GUID: rssGUID{
 				IsPermaLink: false,
 				Value:       "watchend-daily-" + date,
 			},
-			PubDate:     pubDate,
-			Description: formatRSSDescription(repos),
-		}}
+			PubDate:     publishTime.Format(time.RFC1123Z),
+			Description: formatDailyRSSDescription(dayUpdates, repos),
+		})
 	}
 
 	payload, err := xml.MarshalIndent(feed, "", "  ")
@@ -115,6 +143,44 @@ func requestBaseURL(r *http.Request) string {
 		return ""
 	}
 	return scheme + "://" + host
+}
+
+func formatDailyRSSDescription(updates []store.WatchUpdate, repos []store.Repository) string {
+	var b strings.Builder
+	if len(updates) > 0 {
+		b.WriteString("<h2>Project Updates</h2>")
+		for _, u := range updates {
+			b.WriteString("<h3>")
+			heading := u.WatchName + " — " + u.Title
+			if u.Version != "" && !strings.Contains(u.Title, u.Version) {
+				heading += " (" + u.Version + ")"
+			}
+			if u.URL != "" {
+				b.WriteString(`<a href="`)
+				b.WriteString(html.EscapeString(u.URL))
+				b.WriteString(`">`)
+				b.WriteString(html.EscapeString(heading))
+				b.WriteString("</a>")
+			} else {
+				b.WriteString(html.EscapeString(heading))
+			}
+			b.WriteString(" <small>[")
+			b.WriteString(html.EscapeString(u.WatchKind))
+			b.WriteString("]</small></h3>")
+			if u.Changelog != "" {
+				b.WriteString(`<pre style="white-space:pre-wrap">`)
+				b.WriteString(html.EscapeString(u.Changelog))
+				b.WriteString("</pre>")
+			}
+		}
+	}
+	if len(repos) > 0 {
+		if len(updates) > 0 {
+			b.WriteString("<h2>Daily Random Stars</h2>")
+		}
+		b.WriteString(formatRSSDescription(repos))
+	}
+	return b.String()
 }
 
 func formatRSSDescription(repos []store.Repository) string {

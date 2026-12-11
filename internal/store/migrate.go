@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 var versionSchema = `CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER PRIMARY KEY, 
@@ -143,6 +143,37 @@ var repositorySchema = []string{
 	END`,
 }
 
+var watchSchema = []string{
+	`CREATE TABLE watches (
+		id INTEGER PRIMARY KEY, 
+		name TEXT NOT NULL, 
+		kind TEXT NOT NULL CHECK(kind IN ('github', 'feed', 'docker')), 
+		target TEXT NOT NULL, 
+		last_version TEXT NOT NULL DEFAULT '', 
+		last_seen TEXT NOT NULL DEFAULT '', 
+		last_checked_at INTEGER NOT NULL DEFAULT 0, 
+		last_error TEXT NOT NULL DEFAULT '', 
+		created_at INTEGER NOT NULL, 
+		UNIQUE(kind, target)
+	) STRICT`,
+	`CREATE TABLE watch_updates (
+		id INTEGER PRIMARY KEY, 
+		watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE, 
+		watch_name TEXT NOT NULL, 
+		watch_kind TEXT NOT NULL, 
+		entry_key TEXT NOT NULL, 
+		version TEXT NOT NULL, 
+		title TEXT NOT NULL, 
+		url TEXT NOT NULL DEFAULT '', 
+		changelog TEXT NOT NULL DEFAULT '', 
+		published_at INTEGER NOT NULL, 
+		detected_at INTEGER NOT NULL, 
+		digest_date TEXT NOT NULL, 
+		UNIQUE(watch_id, entry_key)
+	) STRICT`,
+	`CREATE INDEX watch_updates_digest_date_idx ON watch_updates(digest_date, detected_at)`,
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -164,17 +195,17 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 
 	if version == 0 {
-		for _, statements := range [][]string{userSchema, repositorySchema} {
+		for _, statements := range [][]string{userSchema, repositorySchema, watchSchema} {
 			for _, statement := range statements {
 				if _, err = tx.ExecContext(ctx, statement); err != nil {
 					return fmt.Errorf("migrate schema: %w", err)
 				}
 			}
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES (3, unixepoch())"); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES (4, unixepoch())"); err != nil {
 			return err
 		}
-		version = 3
+		version = 4
 	}
 	if version == 1 {
 		for _, statement := range []string{`ALTER TABLE repositories ADD COLUMN language TEXT NOT NULL DEFAULT ''`, `ALTER TABLE repositories ADD COLUMN license TEXT NOT NULL DEFAULT ''`} {
@@ -194,6 +225,17 @@ func (s *Store) migrate(ctx context.Context) error {
 			}
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES (3, unixepoch())"); err != nil {
+			return err
+		}
+		version = 3
+	}
+	if version == 3 {
+		for _, statement := range watchSchema {
+			if _, err = tx.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("migrate schema: %w", err)
+			}
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES (4, unixepoch())"); err != nil {
 			return err
 		}
 	}

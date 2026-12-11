@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/cusox/watchend/internal/github"
 	"github.com/cusox/watchend/internal/store"
+	"github.com/cusox/watchend/internal/watch"
 	webassets "github.com/cusox/watchend/web"
 )
 
@@ -21,6 +23,7 @@ const maxBodyBytes = 1 << 20
 type Options struct {
 	Store         *store.Store
 	Syncer        *github.Syncer
+	Checker       *watch.Checker
 	SessionTTL    time.Duration
 	SecureCookies bool
 	RSSToken      string
@@ -30,6 +33,7 @@ type Options struct {
 type Server struct {
 	store     *store.Store
 	syncer    *github.Syncer
+	checker   *watch.Checker
 	ttl       time.Duration
 	secure    bool
 	rssToken  string
@@ -45,6 +49,8 @@ type pageData struct {
 	Direction    string
 	Search       string
 	Repositories []store.Repository
+	Watches      []store.Watch
+	WatchUpdates []store.WatchUpdate
 	Offset       int
 	HasMore      bool
 }
@@ -55,6 +61,9 @@ func New(opts Options) (http.Handler, error) {
 	}
 	if opts.Syncer == nil {
 		return nil, errors.New("web: syncer is required")
+	}
+	if opts.Checker == nil {
+		return nil, errors.New("web: checker is required")
 	}
 	if opts.SessionTTL <= 0 {
 		return nil, errors.New("web: session TTL must be positive")
@@ -75,6 +84,7 @@ func New(opts Options) (http.Handler, error) {
 	s := &Server{
 		store:     opts.Store,
 		syncer:    opts.Syncer,
+		checker:   opts.Checker,
 		ttl:       opts.SessionTTL,
 		secure:    opts.SecureCookies,
 		rssToken:  opts.RSSToken,
@@ -100,6 +110,10 @@ func New(opts Options) (http.Handler, error) {
 	mux.Handle("POST /repositories/{id}", s.auth(s.updateRepository))
 	mux.Handle("POST /repositories/sync", s.auth(s.syncRepositories))
 	mux.Handle("GET /repositories/sync/status", s.auth(s.syncStatus))
+	mux.Handle("GET /watches", s.auth(s.watches))
+	mux.Handle("POST /watches", s.auth(s.createWatch))
+	mux.Handle("POST /watches/{id}/delete", s.auth(s.deleteWatch))
+	mux.Handle("POST /watches/check", s.auth(s.checkWatches))
 
 	csrf := http.NewCrossOriginProtection()
 	return s.logging(s.recovery(s.security(s.limitBody(csrf.Handler(mux))))), nil
@@ -124,6 +138,13 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.health(w, r)
+}
+
+func (s *Server) rssURL() string {
+	if s.rssToken == "" {
+		return ""
+	}
+	return "/rss.xml?token=" + url.QueryEscape(s.rssToken)
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {

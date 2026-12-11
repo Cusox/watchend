@@ -13,7 +13,8 @@ watchend 会同步你的 GitHub Star 仓库，并以卡片形式集中展示。�
 - 仓库搜索、排序和分页加载
 - Note、Categories 和 Tags 管理
 - 随机仓库访问
-- 每日随机 10 个 Star 仓库的 RSS 订阅推送
+- 后台增删跟踪项目（GitHub Releases、Docker/OCI 镜像、自部署 Git Atom/RSS 源）及更新日志采集
+- 每日密封日报 RSS 订阅（合并项目更新日志与随机 10 个 Star 仓库，保留最近 15 天）
 - SQLite 数据存储
 - Docker 镜像和 GHCR 发布支持
 
@@ -61,5 +62,6 @@ go run ./cmd/watchend
 - `WATCHEND_DATABASE_PATH`：SQLite 数据库路径
 - `WATCHEND_ADDR`：监听地址，默认为 `:3000`
 - `WATCHEND_SYNC_INTERVAL`：后台同步间隔，默认为 `6h`
+- `WATCHEND_CHECK_INTERVAL`：跟踪项目更新检查间隔，默认为 `1h`
 - `WATCHEND_SECURE_COOKIES`：是否启用 Secure Cookie，HTTPS 环境应保持启用
-- `WATCHEND_RSS_TOKEN`：可选，设置后启用 `/rss.xml?token=<token>` 每日随机推荐 RSS 订阅（可配合 `TZ` 环境变量指定时区）
+- `WATCHEND_RSS_TOKEN`：可选，设置后启用 `/rss.xml?token=<token>` 每日聚合日报 RSS 订阅（可配合 `TZ` 环境变量指定时区）

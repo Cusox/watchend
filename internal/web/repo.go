@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -55,9 +54,7 @@ func (s *Server) repositories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Title = "Repositories"
-	if s.rssToken != "" {
-		data.RSSURL = "/rss.xml?token=" + url.QueryEscape(s.rssToken)
-	}
+	data.RSSURL = s.rssURL()
 	s.render(w, http.StatusOK, "repositories", data)
 }
 
@@ -97,13 +94,13 @@ func (s *Server) randomRepository(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, repo.HTMLURL, http.StatusFound)
 }
 
-func parseRepoID(r *http.Request) (int64, bool) {
+func parseID(r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	return id, err == nil && id > 0
 }
 
 func (s *Server) loadRepository(w http.ResponseWriter, r *http.Request) (store.Repository, bool) {
-	id, ok := parseRepoID(r)
+	id, ok := parseID(r)
 	if !ok {
 		http.Error(w, "invalid repository ID", http.StatusBadRequest)
 		return store.Repository{}, false
@@ -133,7 +130,7 @@ func (s *Server) editRepository(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateRepository(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseRepoID(r)
+	id, ok := parseID(r)
 	if !ok {
 		http.Error(w, "invalid repository details", http.StatusBadRequest)
 		return

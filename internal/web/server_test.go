@@ -15,6 +15,7 @@ import (
 
 	"github.com/cusox/watchend/internal/github"
 	"github.com/cusox/watchend/internal/store"
+	"github.com/cusox/watchend/internal/watch"
 	"github.com/cusox/watchend/internal/web"
 )
 
@@ -63,6 +64,7 @@ func newTestServerWithRSS(t *testing.T, rssToken string) (http.Handler, *store.S
 	handler, err := web.New(web.Options{
 		Store:      db,
 		Syncer:     github.New("test-token", db),
+		Checker:    watch.New(db),
 		SessionTTL: time.Hour,
 		RSSToken:   rssToken,
 	})
@@ -260,6 +262,30 @@ func TestRSSFeed(t *testing.T) {
 		t.Fatalf("update repo details: %v", err)
 	}
 
+	now := time.Now()
+	yesterday := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -1)
+	yesterdayDate := yesterday.Format("2006-01-02")
+
+	wItem, err := db.CreateWatch(context.Background(), "demo/project", "github", "demo/project")
+	if err != nil {
+		t.Fatalf("create watch: %v", err)
+	}
+	if err := db.InsertWatchUpdate(context.Background(), store.WatchUpdate{
+		WatchID:     wItem.ID,
+		WatchName:   wItem.Name,
+		WatchKind:   wItem.Kind,
+		EntryKey:    "v2.0.0",
+		Version:     "v2.0.0",
+		Title:       "v2.0.0",
+		URL:         "https://github.com/demo/project/releases/tag/v2.0.0",
+		Changelog:   "Major release notes",
+		PublishedAt: yesterday.UTC(),
+		DetectedAt:  yesterday.UTC(),
+		DigestDate:  yesterdayDate,
+	}); err != nil {
+		t.Fatalf("insert watch update: %v", err)
+	}
+
 	rec1 := doRequest(h, http.MethodGet, "/rss.xml?token=rss-secret", nil, nil, nil)
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("GET /rss.xml = %d, want 200", rec1.Code)
@@ -272,17 +298,39 @@ func TestRSSFeed(t *testing.T) {
 	if err := xml.Unmarshal(rec1.Body.Bytes(), &doc); err != nil {
 		t.Fatalf("unmarshal RSS XML: %v", err)
 	}
-	if doc.Version != "2.0" || len(doc.Channel.Items) != 1 {
-		t.Fatalf("unexpected RSS doc: version=%q items=%d", doc.Version, len(doc.Channel.Items))
+	if doc.Version != "2.0" || len(doc.Channel.Items) != 15 {
+		t.Fatalf("unexpected RSS doc: version=%q items=%d, want 15", doc.Version, len(doc.Channel.Items))
 	}
-	item := doc.Channel.Items[0]
-	if item.GUID.IsPermaLink || !strings.HasPrefix(item.GUID.Value, "watchend-daily-") {
-		t.Fatalf("unexpected GUID: %+v", item.GUID)
+
+	firstItem := doc.Channel.Items[0]
+	if firstItem.GUID.IsPermaLink || firstItem.GUID.Value != "watchend-daily-"+yesterdayDate {
+		t.Fatalf("unexpected first GUID: %+v, want watchend-daily-%s", firstItem.GUID, yesterdayDate)
 	}
-	for _, want := range []string{"https://github.com/cusox/watchend", "cusox/watchend", "1.2K", "Go", "useful tool", "cli", "#stars"} {
-		if !strings.Contains(item.Description, want) {
-			t.Fatalf("RSS description missing %q in %q", want, item.Description)
+	for _, want := range []string{
+		"Project Updates",
+		"demo/project",
+		"v2.0.0",
+		"Major release notes",
+		"Daily Random Stars",
+		"https://github.com/cusox/watchend",
+		"cusox/watchend",
+		"1.2K",
+		"Go",
+		"useful tool",
+		"cli",
+		"#stars",
+	} {
+		if !strings.Contains(firstItem.Description, want) {
+			t.Fatalf("yesterday RSS description missing %q in %q", want, firstItem.Description)
 		}
+	}
+
+	secondItem := doc.Channel.Items[1]
+	if strings.Contains(secondItem.Description, "Project Updates") {
+		t.Fatalf("day without updates should omit Project Updates section: %q", secondItem.Description)
+	}
+	if !strings.Contains(secondItem.Description, "cusox/watchend") {
+		t.Fatalf("day without updates should still include random stars: %q", secondItem.Description)
 	}
 
 	rec2 := doRequest(h, http.MethodGet, "/rss.xml?token=rss-secret", nil, nil, nil)
@@ -297,6 +345,9 @@ func TestRSSFeed(t *testing.T) {
 	if err := db.DeleteRepositoriesExcept(context.Background(), nil); err != nil {
 		t.Fatalf("clear repos: %v", err)
 	}
+	if err := db.DeleteWatch(context.Background(), wItem.ID); err != nil {
+		t.Fatalf("delete watch: %v", err)
+	}
 	recEmpty := doRequest(h, http.MethodGet, "/rss.xml?token=rss-secret", nil, nil, nil)
 	if recEmpty.Code != http.StatusOK {
 		t.Fatalf("empty DB GET /rss.xml = %d, want 200", recEmpty.Code)
@@ -307,5 +358,71 @@ func TestRSSFeed(t *testing.T) {
 	}
 	if len(emptyDoc.Channel.Items) != 0 {
 		t.Fatalf("empty DB RSS items = %d, want 0", len(emptyDoc.Channel.Items))
+	}
+}
+
+func TestWatchesRoutes(t *testing.T) {
+	feedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/atom+xml")
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>rel-1</id>
+    <updated>2026-12-10T00:00:00Z</updated>
+    <link href="https://git.example.com/org/app/releases/v1.0.0"/>
+    <title>v1.0.0</title>
+    <content>Initial release</content>
+  </entry>
+</feed>`))
+	}))
+	defer feedSrv.Close()
+
+	h, db := newTestServer(t)
+	loginRec := doRequest(h, http.MethodPost, "/login", url.Values{"username": {"admin"}, "password": {"secret"}}, nil, map[string]string{
+		"Sec-Fetch-Site": "same-origin",
+	})
+	cookies := loginRec.Result().Cookies()
+
+	if rec := doRequest(h, http.MethodGet, "/watches", nil, cookies, nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET /watches = %d, want 200", rec.Code)
+	}
+
+	badRec := doRequest(h, http.MethodPost, "/watches", url.Values{
+		"kind":   {"bad"},
+		"target": {"anything"},
+	}, cookies, map[string]string{"Sec-Fetch-Site": "same-origin"})
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid POST /watches = %d, want 400", badRec.Code)
+	}
+
+	addRec := doRequest(h, http.MethodPost, "/watches", url.Values{
+		"kind":   {"feed"},
+		"target": {feedSrv.URL + "/releases.atom"},
+		"name":   {"my-app"},
+	}, cookies, map[string]string{"Sec-Fetch-Site": "same-origin"})
+	if addRec.Code != http.StatusSeeOther || addRec.Header().Get("Location") != "/watches" {
+		t.Fatalf("valid POST /watches = %d (%q), want 303 -> /watches", addRec.Code, addRec.Header().Get("Location"))
+	}
+
+	watches, err := db.ListWatches(context.Background())
+	if err != nil || len(watches) != 1 {
+		t.Fatalf("ListWatches = %+v, err = %v", watches, err)
+	}
+	if watches[0].Name != "my-app" || watches[0].LastVersion != "v1.0.0" || watches[0].LastCheckedAt.IsZero() {
+		t.Fatalf("expected baselined watch, got %+v", watches[0])
+	}
+
+	checkRec := doRequest(h, http.MethodPost, "/watches/check", url.Values{}, cookies, map[string]string{"Sec-Fetch-Site": "same-origin"})
+	if checkRec.Code != http.StatusSeeOther || checkRec.Header().Get("Location") != "/watches" {
+		t.Fatalf("POST /watches/check = %d, want 303 -> /watches", checkRec.Code)
+	}
+
+	delRec := doRequest(h, http.MethodPost, "/watches/1/delete", url.Values{}, cookies, map[string]string{"Sec-Fetch-Site": "same-origin"})
+	if delRec.Code != http.StatusSeeOther || delRec.Header().Get("Location") != "/watches" {
+		t.Fatalf("POST /watches/1/delete = %d, want 303 -> /watches", delRec.Code)
+	}
+	watches, err = db.ListWatches(context.Background())
+	if err != nil || len(watches) != 0 {
+		t.Fatalf("after delete ListWatches = %+v, err = %v", watches, err)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/cusox/watchend/internal/config"
 	"github.com/cusox/watchend/internal/github"
 	"github.com/cusox/watchend/internal/store"
+	"github.com/cusox/watchend/internal/watch"
 	"github.com/cusox/watchend/internal/web"
 )
 
@@ -47,9 +48,11 @@ func run() error {
 	}
 
 	syncer := github.New(cfg.GitHubToken, db)
+	checker := watch.New(db)
 	handler, err := web.New(web.Options{
 		Store:         db,
 		Syncer:        syncer,
+		Checker:       checker,
 		SessionTTL:    cfg.SessionTTL,
 		SecureCookies: cfg.SecureCookies,
 		RSSToken:      cfg.RSSToken,
@@ -75,6 +78,24 @@ func run() error {
 			case <-ticker.C:
 				if err := db.DeleteExpiredSessions(ctx); err != nil {
 					slog.Error("session cleanup failed", "error", err)
+				}
+				if err := db.DeleteOldWatchUpdates(ctx, time.Now().AddDate(0, 0, -30).Format("2006-01-02")); err != nil {
+					slog.Error("watch updates cleanup failed", "error", err)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	go func() {
+		ticker := time.NewTicker(cfg.CheckInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if err := checker.CheckAll(ctx); err != nil && !errors.Is(err, watch.ErrAlreadyRunning) {
+					slog.Error("watch check failed", "error", err)
 				}
 			case <-ctx.Done():
 				return

@@ -13,6 +13,7 @@ const (
 	defaultDatabasePath  = "/data/watchend.db"
 	defaultAdminUsername = "admin"
 	defaultSyncInterval  = 6 * time.Hour
+	defaultCheckInterval = time.Hour
 	defaultSessionTTL    = 30 * 24 * time.Hour
 )
 
@@ -22,6 +23,7 @@ type Config struct {
 	AdminUsername string
 	AdminPassword string
 	SyncInterval  time.Duration
+	CheckInterval time.Duration
 	SessionTTL    time.Duration
 	SecureCookies bool
 	GitHubToken   string
@@ -42,6 +44,7 @@ func Load() (Config, error) {
 		AdminUsername: envOr("WATCHEND_ADMIN_USERNAME", defaultAdminUsername),
 		AdminPassword: strings.TrimSpace(os.Getenv("WATCHEND_ADMIN_PASSWORD")),
 		SyncInterval:  defaultSyncInterval,
+		CheckInterval: defaultCheckInterval,
 		SessionTTL:    defaultSessionTTL,
 		SecureCookies: true,
 		GitHubToken:   strings.TrimSpace(os.Getenv("WATCHEND_GITHUB_TOKEN")),
@@ -58,6 +61,14 @@ func Load() (Config, error) {
 			return Config{}, errors.New("WATCHEND_SYNC_INTERVAL must be a positive duration")
 		}
 		cfg.SyncInterval = interval
+	}
+
+	if raw := strings.TrimSpace(os.Getenv("WATCHEND_CHECK_INTERVAL")); raw != "" {
+		interval, err := time.ParseDuration(raw)
+		if err != nil || interval <= 0 {
+			return Config{}, errors.New("WATCHEND_CHECK_INTERVAL must be a positive duration")
+		}
+		cfg.CheckInterval = interval
 	}
 
 	if raw, ok := os.LookupEnv("WATCHEND_SECURE_COOKIES"); ok {

@@ -1,0 +1,86 @@
+{{define "watches"}}
+    {{template "head" .}}
+    <div class="heading">
+        <div class="heading-copy">
+            <h1>Watches</h1>
+            <p class="subtitle">Track GitHub releases, Docker images, and self-hosted Git release feeds.</p>
+        </div>
+        <div class="repository-actions">
+            <form method="post" action="/watches/check">
+                <button type="submit">Check now</button>
+            </form>
+        </div>
+    </div>
+    {{if .Error}}
+        <p class="error">{{.Error}}</p>
+    {{end}}
+    <form class="watch-form" method="post" action="/watches">
+        <label>Type
+            <select name="kind">
+                <option value="github">GitHub Releases</option>
+                <option value="docker">Docker / OCI Image</option>
+                <option value="feed">Git Atom / RSS Feed</option>
+            </select>
+        </label>
+        <label>Target
+            <input name="target" required placeholder="owner/repo, nginx:alpine, or https://git.example.com/org/repo/releases.rss" maxlength="500">
+        </label>
+        <label>Name (optional)
+            <input name="name" placeholder="Display name" maxlength="128">
+        </label>
+        <button type="submit">Add</button>
+    </form>
+    <section class="watch-section">
+        <h2>Tracked projects</h2>
+        {{if .Watches}}
+            <div class="watch-list">
+                {{range .Watches}}
+                    <article class="watch-item">
+                        <div class="watch-item-info">
+                            <div class="watch-item-title">
+                                <strong>{{.Name}}</strong>
+                                <span class="watch-badge">{{.Kind}}</span>
+                            </div>
+                            <div class="watch-item-meta">
+                                <span>{{.Target}}</span>
+                                {{if .LastVersion}}<span>Latest: {{.LastVersion}}</span>{{end}}
+                                {{if .LastCheckedAt.IsZero}}<span>Pending initial check</span>{{else}}<span>Checked {{.LastCheckedAt.Local.Format "2006-01-02 15:04"}}</span>{{end}}
+                            </div>
+                            {{if .LastError}}<p class="error watch-error">{{.LastError}}</p>{{end}}
+                        </div>
+                        <form method="post" action="/watches/{{.ID}}/delete">
+                            <button type="submit" class="button-secondary">Remove</button>
+                        </form>
+                    </article>
+                {{end}}
+            </div>
+        {{else}}
+            <p class="notice">No tracked projects yet.</p>
+        {{end}}
+    </section>
+    <section class="watch-section">
+        <h2>Recent updates</h2>
+        {{if .WatchUpdates}}
+            <div class="watch-updates">
+                {{range .WatchUpdates}}
+                    <article class="watch-update">
+                        <div class="watch-update-header">
+                            <strong>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.WatchName}} — {{.Title}}</a>{{else}}{{.WatchName}} — {{.Title}}{{end}}</strong>
+                            <span class="watch-badge">{{.WatchKind}}</span>
+                            <span class="watch-date">{{.DigestDate}}</span>
+                        </div>
+                        {{if .Changelog}}
+                            <details class="watch-details">
+                                <summary>Changelog</summary>
+                                <pre class="watch-changelog">{{.Changelog}}</pre>
+                            </details>
+                        {{end}}
+                    </article>
+                {{end}}
+            </div>
+        {{else}}
+            <p class="notice">No updates detected yet.</p>
+        {{end}}
+    </section>
+    {{template "foot"}}
+{{end}}
