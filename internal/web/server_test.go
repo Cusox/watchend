@@ -303,8 +303,8 @@ func TestRSSFeed(t *testing.T) {
 	}
 
 	firstItem := doc.Channel.Items[0]
-	if firstItem.GUID.IsPermaLink || firstItem.GUID.Value != "watchend-daily-"+yesterdayDate {
-		t.Fatalf("unexpected first GUID: %+v, want watchend-daily-%s", firstItem.GUID, yesterdayDate)
+	if firstItem.GUID.IsPermaLink || firstItem.GUID.Value != "watchend-digest-"+yesterdayDate {
+		t.Fatalf("unexpected first GUID: %+v, want watchend-digest-%s", firstItem.GUID, yesterdayDate)
 	}
 	for _, want := range []string{
 		"Project Updates",

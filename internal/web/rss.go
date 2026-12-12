@@ -109,7 +109,7 @@ func (s *Server) rssFeed(w http.ResponseWriter, r *http.Request) {
 			Link:  homeURL,
 			GUID: rssGUID{
 				IsPermaLink: false,
-				Value:       "watchend-daily-" + date,
+				Value:       "watchend-digest-" + date,
 			},
 			PubDate:     publishTime.Format(time.RFC1123Z),
 			Description: formatDailyRSSDescription(dayUpdates, repos),
